@@ -1,0 +1,215 @@
+# Reusable workflow: build signed Flutter APK + AAB and publish a GitHub Release.
+# Usage: see examples/release.yml
+name: Flutter Release (Android)
+
+on:
+  workflow_call:
+    inputs:
+      flutter-version:
+        description: "Flutter version (e.g. 3.27.0). Empty = pubspec.yaml environment.flutter, else latest stable."
+        type: string
+        default: ""
+      java-version:
+        type: string
+        default: "17"
+      working-directory:
+        description: "Path to the Flutter project"
+        type: string
+        default: "."
+      flavor:
+        description: "Optional Flutter flavor"
+        type: string
+        default: ""
+      build-args:
+        description: "Extra args passed to both flutter build commands (e.g. --dart-define=ENV=prod)"
+        type: string
+        default: ""
+      build-apk:
+        type: boolean
+        default: true
+      build-aab:
+        type: boolean
+        default: true
+      run-tests:
+        type: boolean
+        default: false
+      create-release:
+        type: boolean
+        default: true
+      prerelease:
+        type: boolean
+        default: false
+      tag-name:
+        description: "Release tag. Empty = the tag that triggered the run."
+        type: string
+        default: ""
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: true
+      ANDROID_KEYSTORE_PASSWORD:
+        required: true
+      ANDROID_KEY_ALIAS:
+        required: true
+      ANDROID_KEY_PASSWORD:
+        required: true
+    outputs:
+      version:
+        description: "Version from pubspec.yaml (e.g. 1.2.3+45)"
+        value: ${{ jobs.build.outputs.version }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # needed to create the release
+    outputs:
+      version: ${{ steps.version.outputs.full }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Fail fast with a clear message instead of failing 10 minutes in.
+      - name: Check signing secrets
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in KS KSP KA KP; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing secret for $name (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD)"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+
+      - name: Detect Flutter version source
+        id: detect
+        run: |
+          if [ -n "${{ inputs.flutter-version }}" ]; then
+            echo "mode=input" >> "$GITHUB_OUTPUT"
+          elif grep -Eq '^\s+flutter:\s*["'\'']?[\^>=<0-9]' pubspec.yaml; then
+            echo "mode=pubspec" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=stable" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Flutter (explicit version)
+        if: steps.detect.outputs.mode == 'input'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ inputs.flutter-version }}
+          channel: stable
+          cache: true
+
+      - name: Set up Flutter (from pubspec.yaml)
+        if: steps.detect.outputs.mode == 'pubspec'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: ${{ inputs.working-directory }}/pubspec.yaml
+          channel: stable
+          cache: true
+
+      - name: Set up Flutter (latest stable)
+        if: steps.detect.outputs.mode == 'stable'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Read version from pubspec.yaml
+        id: version
+        run: |
+          full=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/version:[[:space:]]*//' | tr -d '"'\''\r ')
+          if [ -z "$full" ]; then
+            echo "::error::No 'version:' found in pubspec.yaml"; exit 1
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "name=${full%%+*}" >> "$GITHUB_OUTPUT"
+          echo "Building version $full"
+
+      - name: Restore keystore and write key.properties
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KS" | base64 --decode > "$RUNNER_TEMP/upload-keystore.jks"
+          cat > android/key.properties << PROPS
+          storePassword=$KSP
+          keyPassword=$KP
+          keyAlias=$KA
+          storeFile=$RUNNER_TEMP/upload-keystore.jks
+          PROPS
+          # strip YAML indentation from heredoc
+          sed -i 's/^[[:space:]]*//' android/key.properties
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run tests
+        if: inputs.run-tests
+        run: flutter test
+
+      - name: Build APK
+        if: inputs.build-apk
+        run: |
+          flavor=""
+          [ -n "${{ inputs.flavor }}" ] && flavor="--flavor ${{ inputs.flavor }}"
+          flutter build apk --release $flavor ${{ inputs.build-args }}
+
+      - name: Build AAB
+        if: inputs.build-aab
+        run: |
+          flavor=""
+          [ -n "${{ inputs.flavor }}" ] && flavor="--flavor ${{ inputs.flavor }}"
+          flutter build appbundle --release $flavor ${{ inputs.build-args }}
+
+      - name: Collect and rename artifacts
+        run: |
+          mkdir -p dist
+          app="$(basename "$GITHUB_REPOSITORY")"
+          v="${{ steps.version.outputs.name }}"
+          apk=$(find build/app/outputs -path '*release*' -name '*.apk' | head -1)
+          aab=$(find build/app/outputs -path '*Release*' -name '*.aab' | head -1)
+          [ -n "$apk" ] && cp "$apk" "dist/${app}-${v}.apk"
+          [ -n "$aab" ] && cp "$aab" "dist/${app}-${v}.aab"
+          ls -lh dist
+          if [ -z "$(ls -A dist)" ]; then
+            echo "::error::No build outputs found"; exit 1
+          fi
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: ${{ inputs.working-directory }}/dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: inputs.create-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag-name != '' && inputs.tag-name || github.ref_name }}
+          files: ${{ inputs.working-directory }}/dist/*
+          generate_release_notes: true
+          prerelease: ${{ inputs.prerelease }}
+
+      - name: Clean up signing files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/upload-keystore.jks" android/key.properties
