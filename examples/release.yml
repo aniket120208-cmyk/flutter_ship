@@ -1,4 +1,3 @@
-# Put this in YOUR Flutter project at .github/workflows/release.yml
 name: Release
 
 on:
@@ -10,11 +9,5 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: YOUR_GITHUB_USERNAME/flutter_ship/.github/workflows/flutter-release.yml@v1
-    with:
-      # all optional:
-      # flutter-version: "3.27.0"
-      # flavor: "prod"
-      # build-args: "--dart-define=ENV=prod"
-      # run-tests: true
+    uses: aniket120208-cmyk/flutter_ship/.github/workflows/flutter-release.yml@main
     secrets: inherit

@@ -1,10 +1,76 @@
 # flutter_ship
 
-Release your Flutter Android app to GitHub Releases (signed APK + AAB) by pushing a tag.
+One command sets up signed Flutter Android releases on GitHub. Push a version tag and the APK and AAB show up on the repo’s Releases page.
 
-- `.github/workflows/flutter-release.yml` : the reusable workflow
-- `examples/release.yml` : copy this into your Flutter project at `.github/workflows/release.yml`
-- `SETUP.md` : keystore, secrets and Gradle setup
+Anyone with Flutter, the GitHub CLI, and a JDK can use it. The build itself stays in this public repo, so app projects only get a short workflow file.
 
-Quick start: follow SETUP.md, add the example workflow to your project, then run
-`git tag v1.0.0 && git push origin v1.0.0`.
+## Install
+
+```bash
+flutter pub global activate --source git https://github.com/aniket120208-cmyk/flutter_ship.git
+```
+
+If the command says the Pub cache `bin` folder is not on `PATH`, add the folder it prints, then open a new terminal.
+
+## Set up an app
+
+Log in to the GitHub CLI once per machine with `gh auth login`. Then, from the Flutter app (the folder that contains `pubspec.yaml`):
+
+```bash
+flutter_ship init --push
+flutter_ship release
+```
+
+That is the whole setup. `--push` commits the files `init` changed and pushes them. Leave it off if you would rather review and commit them yourself.
+
+`init` does four things:
+
+- writes `.github/workflows/release.yml`
+- creates `upload-keystore.jks` when you do not already have one
+- stores the keystore and passwords as Actions secrets on that GitHub repo
+- points `android/app/build.gradle` or `build.gradle.kts` at `key.properties`
+
+It prints a keystore password once. Save that password and keep a copy of `upload-keystore.jks`. Both are required to ship later updates. The keystore file is added to `.gitignore`.
+
+Without `--push`, commit the files it changed and push before releasing:
+
+```bash
+git add .github/workflows/release.yml .gitignore android/app
+git commit -m "Add GitHub release workflow"
+git push
+flutter_ship release
+```
+
+`release` tags the version in `pubspec.yaml` (`1.2.3+45` becomes `v1.2.3`) and pushes the tag. To pick the tag yourself:
+
+```bash
+flutter_ship release 1.2.3
+```
+
+Open the app repo’s **Actions** tab while the build runs, then **Releases** when it finishes.
+
+## What you need
+
+- A Flutter app with an `android/` folder
+- The app pushed to GitHub, with `origin` pointing at that repo
+- [GitHub CLI](https://cli.github.com/), logged in (`gh auth login`)
+- `keytool` from a JDK (Android Studio’s JDK is enough)
+
+This repository has to stay **public**. Other projects call its reusable workflow at:
+
+`aniket120208-cmyk/flutter_ship/.github/workflows/flutter-release.yml@main`
+
+## Useful flags
+
+- `--push` commits the setup files and pushes them to `origin`
+- `--password <existing-keystore-password>` reuses a keystore that is already in the project
+- `--alias <name>` sets the key alias (default `upload`)
+- `--force` replaces an existing `release.yml`
+- `--skip-secrets` writes files only and leaves GitHub secrets alone
+- `--skip-gradle` leaves the Gradle file untouched
+
+Pass `--password` when `upload-keystore.jks` is already in the project and the GitHub secrets still need to be set. The alias must match the alias inside that keystore (`upload` is the one `init` creates).
+
+## Manual setup
+
+The same steps by hand (keystore, secrets, Gradle) are in [SETUP.md](SETUP.md). A copy-paste workflow is in [examples/release.yml](examples/release.yml).

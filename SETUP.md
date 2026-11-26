@@ -1,4 +1,14 @@
-# Setup (manual, until the `init` CLI exists)
+# Manual setup
+
+Prefer the CLI. From a Flutter app:
+
+```bash
+flutter pub global activate --source git https://github.com/aniket120208-cmyk/flutter_ship.git
+flutter_ship init
+flutter_ship release
+```
+
+The steps below are the same work, done by hand.
 
 ## 1. Create an upload keystore
 
@@ -12,6 +22,7 @@ Keep this file safe and never commit it. Add to `.gitignore`:
 ```
 android/key.properties
 *.jks
+upload-keystore.jks
 ```
 
 ## 2. Add GitHub secrets (repo → Settings → Secrets and variables → Actions)
@@ -19,11 +30,13 @@ android/key.properties
 With the GitHub CLI:
 
 ```bash
-base64 -w0 upload-keystore.jks | gh secret set ANDROID_KEYSTORE_BASE64   # macOS: base64 -i upload-keystore.jks
+base64 -w0 upload-keystore.jks | gh secret set ANDROID_KEYSTORE_BASE64
 gh secret set ANDROID_KEYSTORE_PASSWORD
 gh secret set ANDROID_KEY_ALIAS
 gh secret set ANDROID_KEY_PASSWORD
 ```
+
+On Windows, skip `base64` and set `ANDROID_KEYSTORE_BASE64` to the standard Base64 text of the keystore file (one line, no wrapping).
 
 ## 3. Make Gradle read `key.properties`
 
@@ -40,7 +53,6 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    // ...
     signingConfigs {
         create("release") {
             if (keystorePropertiesFile.exists()) {
@@ -56,7 +68,7 @@ android {
             signingConfig = if (keystorePropertiesFile.exists())
                 signingConfigs.getByName("release")
             else
-                signingConfigs.getByName("debug") // local builds without a keystore
+                signingConfigs.getByName("debug")
         }
     }
 }
@@ -64,7 +76,11 @@ android {
 
 (Groovy `build.gradle` users: same idea with `def keystoreProperties = new Properties()` and `keystoreProperties.load(new FileInputStream(...))`.)
 
-## 4. Release
+## 4. Caller workflow
+
+Copy [examples/release.yml](examples/release.yml) to `.github/workflows/release.yml` in the Flutter app.
+
+## 5. Release
 
 Bump `version:` in `pubspec.yaml`, commit, then:
 
