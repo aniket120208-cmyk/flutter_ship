@@ -1,3 +1,8 @@
+## 0.1.3
+
+- Install with `dart pub global activate flutter_ship`; README, SETUP and the CLI help now say so.
+- Renamed `examples/` to `example/` to follow the pub layout convention.
+
 ## 0.1.2
 
 - `flutter_ship init --auto` makes every push to the release branch build and publish a release. The version is the next patch after the latest `v*` tag (or the pubspec version when it is higher), and the run number becomes the Android build number. No pubspec edit and no `flutter_ship release` needed.

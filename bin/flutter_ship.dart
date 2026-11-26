@@ -10,7 +10,7 @@ flutter_ship $packageVersion
 
 One command to publish signed Flutter Android builds on GitHub Releases.
 
-  flutter pub global activate --source git https://github.com/aniket120208-cmyk/flutter_ship.git
+  dart pub global activate flutter_ship
   flutter_ship init
   flutter_ship release
 

@@ -7,10 +7,15 @@ Anyone with Flutter, the GitHub CLI, and a JDK can use it. The build itself stay
 ## Install
 
 ```bash
-flutter pub global activate --source git https://github.com/aniket120208-cmyk/flutter_ship.git
+dart pub global activate flutter_ship
 ```
 
 If the command says the Pub cache `bin` folder is not on `PATH`, add the folder it prints, then open a new terminal.
+
+- Windows: add `%LOCALAPPDATA%\Pub\Cache\bin` (or the folder it printed) to your user `Path` in Environment Variables.
+- macOS and Linux: add `export PATH="$PATH:$HOME/.pub-cache/bin"` to your shell profile.
+
+Check it with `flutter_ship --version`. To update later, run the same install command again.
 
 ## Set up an app
 
@@ -93,4 +98,4 @@ Pass `--password` when `upload-keystore.jks` is already in the project and the G
 
 ## Manual setup
 
-The same steps by hand (keystore, secrets, Gradle) are in [SETUP.md](SETUP.md). A copy-paste workflow is in [examples/release.yml](examples/release.yml).
+The same steps by hand (keystore, secrets, Gradle) are in [SETUP.md](SETUP.md). A copy-paste workflow is in [example/release.yml](example/release.yml).

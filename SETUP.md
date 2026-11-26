@@ -3,7 +3,7 @@
 Prefer the CLI. From a Flutter app:
 
 ```bash
-flutter pub global activate --source git https://github.com/aniket120208-cmyk/flutter_ship.git
+dart pub global activate flutter_ship
 flutter_ship init
 flutter_ship release
 ```
@@ -78,7 +78,7 @@ android {
 
 ## 4. Caller workflow
 
-Copy [examples/release.yml](examples/release.yml) to `.github/workflows/release.yml` in the Flutter app.
+Copy [example/release.yml](example/release.yml) to `.github/workflows/release.yml` in the Flutter app.
 
 ## 5. Release
 
