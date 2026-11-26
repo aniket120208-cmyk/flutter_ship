@@ -45,6 +45,10 @@ on:
         description: "Release tag. Empty = the tag that triggered the run."
         type: string
         default: ""
+      auto-version:
+        description: "Pick the next patch version from existing tags and use the run number as the build number"
+        type: boolean
+        default: false
     secrets:
       ANDROID_KEYSTORE_BASE64:
         required: true
@@ -74,6 +78,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check signing secrets
         env:
@@ -131,15 +137,48 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Pick next version
+        id: auto
+        if: inputs.auto-version
+        run: |
+          pub=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/version:[[:space:]]*//' | tr -d '"'\''\r ')
+          pub=${pub%%+*}
+          pub=${pub%%-*}
+          last=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)
+          if [ -z "$last" ]; then
+            next="$pub"
+          else
+            core=${last#v}
+            core=${core%%-*}
+            IFS=. read -r major minor patch <<< "$core"
+            bumped="$major.$minor.$((patch + 1))"
+            next=$(printf '%s\n%s\n' "$bumped" "$pub" | sort -V | tail -1)
+          fi
+          if [ -z "$next" ]; then
+            echo "::error::Could not work out the next version"; exit 1
+          fi
+          echo "tag=v$next" >> "$GITHUB_OUTPUT"
+          echo "args=--build-name=$next --build-number=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "Next version v$next (build ${{ github.run_number }})"
+
       - name: Read version from pubspec.yaml
         id: version
+        env:
+          AUTO_TAG: ${{ steps.auto.outputs.tag }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          full=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/version:[[:space:]]*//' | tr -d '"'\''\r ')
-          if [ -z "$full" ]; then
-            echo "::error::No 'version:' found in pubspec.yaml"; exit 1
+          if [ -n "$AUTO_TAG" ]; then
+            name="${AUTO_TAG#v}"
+            full="$name+$RUN_NUMBER"
+          else
+            full=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/version:[[:space:]]*//' | tr -d '"'\''\r ')
+            if [ -z "$full" ]; then
+              echo "::error::No 'version:' found in pubspec.yaml"; exit 1
+            fi
+            name="${full%%+*}"
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
-          echo "name=${full%%+*}" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "Building version $full"
 
       - name: Restore keystore and write key.properties
@@ -167,17 +206,21 @@ jobs:
 
       - name: Build APK
         if: inputs.build-apk
+        env:
+          AUTO_ARGS: ${{ steps.auto.outputs.args }}
         run: |
           flavor=""
           [ -n "${{ inputs.flavor }}" ] && flavor="--flavor ${{ inputs.flavor }}"
-          flutter build apk --release $flavor ${{ inputs.build-args }}
+          flutter build apk --release $flavor $AUTO_ARGS ${{ inputs.build-args }}
 
       - name: Build AAB
         if: inputs.build-aab
+        env:
+          AUTO_ARGS: ${{ steps.auto.outputs.args }}
         run: |
           flavor=""
           [ -n "${{ inputs.flavor }}" ] && flavor="--flavor ${{ inputs.flavor }}"
-          flutter build appbundle --release $flavor ${{ inputs.build-args }}
+          flutter build appbundle --release $flavor $AUTO_ARGS ${{ inputs.build-args }}
 
       - name: Collect and rename artifacts
         run: |
@@ -204,7 +247,8 @@ jobs:
         if: inputs.create-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag-name != '' && inputs.tag-name || github.ref_name }}
+          tag_name: ${{ inputs.tag-name != '' && inputs.tag-name || (steps.auto.outputs.tag != '' && steps.auto.outputs.tag || github.ref_name) }}
+          target_commitish: ${{ github.sha }}
           files: ${{ inputs.working-directory }}/dist/*
           generate_release_notes: true
           prerelease: ${{ inputs.prerelease }}

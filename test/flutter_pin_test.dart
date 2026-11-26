@@ -54,6 +54,40 @@ void main() {
     expect(yaml, isNot(contains('with:')));
   });
 
+  test('auto workflow runs on pushes to the branch and on tags', () {
+    final yaml = releaseWorkflowYaml(
+      auto: true,
+      branch: 'master',
+      flutterVersion: '3.41.0',
+      flutterChannel: 'stable',
+    );
+    expect(yaml, contains('    branches:\n      - master\n'));
+    expect(yaml, contains('    tags:\n      - "v*"\n'));
+    expect(yaml, contains('workflow_dispatch:'));
+    expect(yaml, contains('cancel-in-progress: false'));
+    expect(
+      yaml,
+      contains("auto-version: \${{ github.ref_type == 'branch' }}"),
+    );
+    expect(yaml, contains('flutter-version: "3.41.0"'));
+  });
+
+  test('default workflow only runs on tags', () {
+    final yaml = releaseWorkflowYaml();
+    expect(yaml, isNot(contains('branches:')));
+    expect(yaml, isNot(contains('auto-version')));
+  });
+
+  test('init accepts --auto and --branch', () {
+    final options = InitOptions.parse(['--auto', '--branch', 'release/1.x']);
+    expect(options.auto, isTrue);
+    expect(options.branch, 'release/1.x');
+    expect(
+      () => InitOptions.parse(['--branch', 'bad branch']),
+      throwsFormatException,
+    );
+  });
+
   test('init accepts --flutter-version and rejects bad values', () {
     final options = InitOptions.parse(['--flutter-version', '3.41.0']);
     expect(options.flutterVersion, '3.41.0');

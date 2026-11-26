@@ -66,7 +66,20 @@ This repository has to stay **public**. Other projects call its reusable workflo
 
 `aniket120208-cmyk/flutter_ship/.github/workflows/flutter-release.yml@main`
 
+## Release on every push
+
+```bash
+flutter_ship init --auto --push
+```
+
+After that, each push to the branch you ran it on builds and publishes a release. The version is the next patch after your latest `v*` tag, for example `v1.0.0` becomes `v1.0.1`. To jump to a new minor or major version, set a higher `version:` in `pubspec.yaml`. The run number is used as the Android build number, so every build is installable over the previous one. Changes to `*.md` files do not trigger a release.
+
+Run `flutter_ship init --auto --force --skip-secrets --push` in an app that is already set up to switch it to this mode.
+
 ## Useful flags
+
+- `--auto` publishes a release on every push to the release branch
+- `--branch <name>` sets that branch (default: the current branch)
 
 - `--push` commits the setup files and pushes them to `origin`
 - `--password <existing-keystore-password>` reuses a keystore that is already in the project

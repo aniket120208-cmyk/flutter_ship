@@ -1,3 +1,9 @@
+## 0.1.2
+
+- `flutter_ship init --auto` makes every push to the release branch build and publish a release. The version is the next patch after the latest `v*` tag (or the pubspec version when it is higher), and the run number becomes the Android build number. No pubspec edit and no `flutter_ship release` needed.
+- `flutter_ship init --branch <name>` picks the branch that releases (default: the current branch).
+- Pushing a `v*` tag still works in auto mode.
+
 ## 0.1.1
 
 - `flutter_ship init` pins the release build to the Flutter version installed on your machine, so GitHub builds with the same Flutter and Gradle setup you build with.

@@ -15,7 +15,7 @@ Set up GitHub Releases for this Flutter app.
 Usage:
   flutter_ship init [--password <secret>] [--alias upload] [--force]
                     [--skip-secrets] [--skip-gradle] [--push]
-                    [--flutter-version <x.y.z>]
+                    [--flutter-version <x.y.z>] [--auto] [--branch <name>]
 
 Writes .github/workflows/release.yml, creates an upload keystore if you
 do not have one, stores the signing secrets on the GitHub repo, and
@@ -24,6 +24,10 @@ points the Android release build at android/key.properties.
 The release build is pinned to the Flutter version installed on this
 machine so GitHub builds with the same toolchain you build with. Pass
 --flutter-version to pin a different one.
+
+With --auto, every push to the release branch builds and publishes a new
+release with the next patch version, so no pubspec edit and no
+flutter_ship release are needed. The branch defaults to the current one.
 
 With --push, the changed setup files are also committed and pushed.
 ''';
@@ -56,6 +60,8 @@ class InitOptions {
     this.skipGradle = false,
     this.push = false,
     this.flutterVersion,
+    this.auto = false,
+    this.branch,
   });
 
   final String? password;
@@ -65,6 +71,8 @@ class InitOptions {
   final bool skipGradle;
   final bool push;
   final String? flutterVersion;
+  final bool auto;
+  final String? branch;
 
   static InitOptions parse(List<String> args) {
     String? password;
@@ -74,6 +82,8 @@ class InitOptions {
     var skipGradle = false;
     var push = false;
     String? flutterVersion;
+    var auto = false;
+    String? branch;
 
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
@@ -90,6 +100,13 @@ class InitOptions {
           skipGradle = true;
         case '--push':
           push = true;
+        case '--auto':
+          auto = true;
+        case '--branch':
+          branch = _takeValue(args, ++i, arg);
+          if (!isValidBranch(branch)) {
+            throw FormatException('Not a branch name: $branch');
+          }
         case '--flutter-version':
           flutterVersion = _takeValue(args, ++i, arg);
           if (!isValidFlutterVersion(flutterVersion)) {
@@ -109,6 +126,8 @@ class InitOptions {
       skipGradle: skipGradle,
       push: push,
       flutterVersion: flutterVersion,
+      auto: auto,
+      branch: branch,
     );
   }
 
@@ -140,9 +159,10 @@ class InitCommand {
     }
 
     final flutter = await _resolveFlutter();
+    final branch = options.auto ? await _releaseBranch(root) : 'main';
 
     _writeGitignore(root);
-    _writeWorkflow(root, flutter);
+    _writeWorkflow(root, flutter, branch);
     if (!options.skipGradle) {
       _patchGradle(root);
     }
@@ -210,15 +230,22 @@ class InitCommand {
       );
     }
     stdout.writeln('');
-    if (options.push) {
+    if (options.push && options.auto) {
+      stdout.writeln('Every push to $branch now publishes a release.');
+    } else if (options.push) {
       stdout.writeln('Publish a release with:');
       stdout.writeln('  flutter_ship release');
     } else {
-      stdout.writeln('Commit the setup files, push, then release:');
+      stdout.writeln(
+        options.auto
+            ? 'Commit the setup files and push. Every push to $branch '
+                'publishes a release:'
+            : 'Commit the setup files, push, then release:',
+      );
       stdout.writeln('  git add ${setupPaths.join(' ')}');
       stdout.writeln('  git commit -m "Add GitHub release workflow"');
       stdout.writeln('  git push');
-      stdout.writeln('  flutter_ship release');
+      if (!options.auto) stdout.writeln('  flutter_ship release');
     }
   }
 
@@ -319,6 +346,20 @@ class InitCommand {
     return slug;
   }
 
+  Future<String> _releaseBranch(Directory root) async {
+    final requested = options.branch;
+    if (requested != null) return requested;
+    final result = await _run(
+      'git',
+      ['-C', root.path, 'rev-parse', '--abbrev-ref', 'HEAD'],
+    );
+    final name = '${result.stdout}'.trim();
+    if (result.exitCode != 0 || name == 'HEAD' || !isValidBranch(name)) {
+      return 'main';
+    }
+    return name;
+  }
+
   Future<FlutterInfo?> _resolveFlutter() async {
     final requested = options.flutterVersion;
     if (requested != null) {
@@ -352,13 +393,15 @@ class InitCommand {
     return info;
   }
 
-  void _writeWorkflow(Directory root, FlutterInfo? flutter) {
+  void _writeWorkflow(Directory root, FlutterInfo? flutter, String branch) {
     final file = File(
       '${root.path}${Platform.pathSeparator}.github${Platform.pathSeparator}workflows${Platform.pathSeparator}release.yml',
     );
     final next = releaseWorkflowYaml(
       flutterVersion: flutter?.version,
       flutterChannel: flutter?.channel,
+      auto: options.auto,
+      branch: branch,
     );
     if (file.existsSync()) {
       final current = file.readAsStringSync().replaceAll('\r\n', '\n');
