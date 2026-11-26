@@ -10,4 +10,6 @@ jobs:
     permissions:
       contents: write
     uses: aniket120208-cmyk/flutter_ship/.github/workflows/flutter-release.yml@main
+    with:
+      flutter-version: "3.41.0"
     secrets: inherit

@@ -1,4 +1,4 @@
-const packageVersion = '0.1.0';
+const packageVersion = '0.1.1';
 
 String? pubspecVersionName(String pubspec) {
   final match = RegExp(

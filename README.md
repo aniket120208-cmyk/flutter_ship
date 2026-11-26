@@ -23,9 +23,9 @@ flutter_ship release
 
 That is the whole setup. `--push` commits the files `init` changed and pushes them. Leave it off if you would rather review and commit them yourself.
 
-`init` does four things:
+`init` does five things:
 
-- writes `.github/workflows/release.yml`
+- writes `.github/workflows/release.yml`, pinned to your local Flutter version so the GitHub build matches your machine
 - creates `upload-keystore.jks` when you do not already have one
 - stores the keystore and passwords as Actions secrets on that GitHub repo
 - points `android/app/build.gradle` or `build.gradle.kts` at `key.properties`
@@ -47,6 +47,12 @@ flutter_ship release
 flutter_ship release 1.2.3
 ```
 
+After you upgrade Flutter on your machine, refresh the pin and push:
+
+```bash
+flutter_ship init --force --skip-secrets --push
+```
+
 Open the app repo’s **Actions** tab while the build runs, then **Releases** when it finishes.
 
 ## What you need
@@ -65,6 +71,7 @@ This repository has to stay **public**. Other projects call its reusable workflo
 - `--push` commits the setup files and pushes them to `origin`
 - `--password <existing-keystore-password>` reuses a keystore that is already in the project
 - `--alias <name>` sets the key alias (default `upload`)
+- `--flutter-version <x.y.z>` pins the Flutter version used on GitHub (default: the version installed on this machine)
 - `--force` replaces an existing `release.yml`
 - `--skip-secrets` writes files only and leaves GitHub secrets alone
 - `--skip-gradle` leaves the Gradle file untouched

@@ -1,6 +1,6 @@
 name: flutter_ship
 description: Set up signed Flutter Android GitHub Releases in one command.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/aniket120208-cmyk/flutter_ship
 homepage: https://github.com/aniket120208-cmyk/flutter_ship
 issue_tracker: https://github.com/aniket120208-cmyk/flutter_ship/issues

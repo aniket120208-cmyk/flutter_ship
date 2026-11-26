@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter_ship/src/flutter_info.dart';
 import 'package:flutter_ship/src/github.dart';
 import 'package:flutter_ship/src/gitignore.dart';
 import 'package:flutter_ship/src/gradle_patch.dart';
@@ -14,10 +15,15 @@ Set up GitHub Releases for this Flutter app.
 Usage:
   flutter_ship init [--password <secret>] [--alias upload] [--force]
                     [--skip-secrets] [--skip-gradle] [--push]
+                    [--flutter-version <x.y.z>]
 
 Writes .github/workflows/release.yml, creates an upload keystore if you
 do not have one, stores the signing secrets on the GitHub repo, and
 points the Android release build at android/key.properties.
+
+The release build is pinned to the Flutter version installed on this
+machine so GitHub builds with the same toolchain you build with. Pass
+--flutter-version to pin a different one.
 
 With --push, the changed setup files are also committed and pushed.
 ''';
@@ -49,6 +55,7 @@ class InitOptions {
     this.skipSecrets = false,
     this.skipGradle = false,
     this.push = false,
+    this.flutterVersion,
   });
 
   final String? password;
@@ -57,6 +64,7 @@ class InitOptions {
   final bool skipSecrets;
   final bool skipGradle;
   final bool push;
+  final String? flutterVersion;
 
   static InitOptions parse(List<String> args) {
     String? password;
@@ -65,6 +73,7 @@ class InitOptions {
     var skipSecrets = false;
     var skipGradle = false;
     var push = false;
+    String? flutterVersion;
 
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
@@ -81,6 +90,13 @@ class InitOptions {
           skipGradle = true;
         case '--push':
           push = true;
+        case '--flutter-version':
+          flutterVersion = _takeValue(args, ++i, arg);
+          if (!isValidFlutterVersion(flutterVersion)) {
+            throw FormatException(
+              'Not a Flutter version: $flutterVersion (expected 3.41.0)',
+            );
+          }
         default:
           throw FormatException('Unknown option: $arg\n\n$initUsage');
       }
@@ -92,6 +108,7 @@ class InitOptions {
       skipSecrets: skipSecrets,
       skipGradle: skipGradle,
       push: push,
+      flutterVersion: flutterVersion,
     );
   }
 
@@ -122,8 +139,10 @@ class InitCommand {
       await _requireGhAuth();
     }
 
+    final flutter = await _resolveFlutter();
+
     _writeGitignore(root);
-    _writeWorkflow(root);
+    _writeWorkflow(root, flutter);
     if (!options.skipGradle) {
       _patchGradle(root);
     }
@@ -300,11 +319,47 @@ class InitCommand {
     return slug;
   }
 
-  void _writeWorkflow(Directory root) {
+  Future<FlutterInfo?> _resolveFlutter() async {
+    final requested = options.flutterVersion;
+    if (requested != null) {
+      stdout.writeln('Pinning Flutter $requested');
+      return FlutterInfo(version: requested, channel: 'stable');
+    }
+    if (await _resolveExecutable('flutter') == null) {
+      stdout.writeln(
+        'flutter was not found on PATH. The release build will use the '
+        'latest stable Flutter. Re-run with --flutter-version to pin one.',
+      );
+      return null;
+    }
+    final ProcessResult result;
+    try {
+      result = await _run('flutter', ['--version', '--machine']);
+    } on ProcessException {
+      return null;
+    }
+    final info = result.exitCode == 0
+        ? parseFlutterMachineOutput('${result.stdout}')
+        : null;
+    if (info == null) {
+      stdout.writeln(
+        'Could not read the local Flutter version. The release build will use '
+        'the latest stable Flutter. Re-run with --flutter-version to pin one.',
+      );
+      return null;
+    }
+    stdout.writeln('Pinning Flutter ${info.version} (${info.channel})');
+    return info;
+  }
+
+  void _writeWorkflow(Directory root, FlutterInfo? flutter) {
     final file = File(
       '${root.path}${Platform.pathSeparator}.github${Platform.pathSeparator}workflows${Platform.pathSeparator}release.yml',
     );
-    final next = releaseWorkflowYaml();
+    final next = releaseWorkflowYaml(
+      flutterVersion: flutter?.version,
+      flutterChannel: flutter?.channel,
+    );
     if (file.existsSync()) {
       final current = file.readAsStringSync().replaceAll('\r\n', '\n');
       if (current == next) {
